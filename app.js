@@ -183,7 +183,39 @@ function showError(err) {
   return toast('Spotify had a problem. Try again');
 }
 
+/* Spotify reports the position every few seconds; we count along in between. */
+const clock = { uri: null, ms: 0, at: 0, duration: 0 };
+const position = () => Math.min(clock.duration, clock.ms + (playing ? Date.now() - clock.at : 0));
+
+function syncClock(item, progress) {
+  // Small differences are only network delay, so ignore them to avoid a jumping bar
+  if (item && item.uri === clock.uri && Math.abs(progress - position()) < 1500) return;
+  Object.assign(clock, { uri: item && item.uri, ms: progress || 0, at: Date.now(), duration: item ? item.duration_ms : 0 });
+}
+
+function formatTime(ms) {
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+function drawProgress() {
+  if ($('remote').hidden || document.visibilityState !== 'visible') return;
+  $('progress').hidden = !clock.duration;
+  if (!clock.duration) return;
+  const now = position();
+  const done = now / clock.duration;
+  $('bar').style.transform = `scaleX(${done})`;
+  $('track').setAttribute('aria-valuenow', Math.round(done * 100));
+  $('elapsed').textContent = formatTime(now);
+  $('remaining').textContent = '-' + formatTime(clock.duration - Math.floor(now / 1000) * 1000);
+}
+
 function setPlaying(value) {
+  clock.ms = position();
+  clock.at = Date.now();
   playing = value;
   $('iconPlay').toggleAttribute('hidden', value);
   $('iconPause').toggleAttribute('hidden', !value);
@@ -207,6 +239,8 @@ function spotifyLink(url) {
 function render(state) {
   if (Date.now() > holdUntil) setPlaying(Boolean(state && state.is_playing));
   const item = state && state.item;
+  syncClock(item, state && state.progress_ms);
+  drawProgress();
   if (!item) {
     $('title').textContent = state ? 'Playing on Spotify' : 'Nothing playing';
     $('artist').textContent = state ? '' : 'Tap play or a playlist';
@@ -493,6 +527,7 @@ $('copyUri').addEventListener('click', async () => {
 $('cover').addEventListener('error', () => { $('cover').hidden = true; });
 document.addEventListener('visibilitychange', () => { schedule(0); keepAwake(); });
 addEventListener('online', () => schedule(0));
+setInterval(drawProgress, 500);
 
 (async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -44,7 +44,7 @@ button { cursor: pointer; touch-action: manipulation; }
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--gap);
   padding:
     max(var(--gap), env(safe-area-inset-top))
@@ -72,30 +72,36 @@ button { cursor: pointer; touch-action: manipulation; }
   font-size: 15px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px;
 }
 
-.controls {
-  display: grid; gap: var(--gap); min-height: 0;
-  grid-template: minmax(0, 1.25fr) minmax(0, 1fr) / 1fr 1fr;
-}
 .key, .tile {
   border: 0; border-radius: 16px; min-width: 0; min-height: 0;
   background: var(--sign); color: var(--text);
   box-shadow: inset 0 0 0 5px var(--sign), inset 0 0 0 8px var(--line);
 }
-.key { display: grid; place-items: center; padding: 14px; }
-.key svg { width: 100%; height: 100%; max-width: 120px; max-height: 120px; fill: currentColor; }
-.play {
-  grid-column: 1 / -1; background: var(--yellow); color: var(--ink);
-  box-shadow: inset 0 0 0 5px var(--yellow), inset 0 0 0 8px var(--ink);
-}
-.play svg { max-width: 150px; max-height: 150px; }
+.key svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .key:active, .tile:active, .key.hit, .tile.hit {
   background: var(--sign-down);
   box-shadow: inset 0 0 0 5px var(--sign-down), inset 0 0 0 8px var(--line);
 }
-.play:active, .play.hit {
-  background: var(--yellow-down);
-  box-shadow: inset 0 0 0 5px var(--yellow-down), inset 0 0 0 8px var(--ink);
+
+/* Each control reacts across its whole column, not just on the icon */
+.controls {
+  display: grid; gap: 6px 4px; min-height: 0;
+  grid-template: auto minmax(0, 1fr) / 1fr 1.6fr 1fr;
 }
+.controls .key { grid-row: 2; padding: 0; background: none; box-shadow: none; }
+.controls .key:not(.play) { padding: 0 8px; }
+.controls .key:not(.play):active, .controls .key.hit:not(.play) { background: var(--sign-down); }
+.play .disc { fill: var(--yellow); }
+.play .ring { fill: none; stroke: var(--ink); stroke-width: 2; }
+.play path { fill: var(--ink); }
+.play:active .disc, .play.hit .disc { fill: var(--yellow-down); }
+
+.progress {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 4px 0;
+  font-size: 20px; font-variant-numeric: tabular-nums; color: var(--soft);
+}
+.track { flex: 0 0 100%; height: 12px; margin-bottom: 4px; border-radius: 6px; overflow: hidden; background: rgb(255 255 255 / .25); }
+.bar { height: 100%; background: var(--yellow); transform: scaleX(0); transform-origin: left; }
 
 .tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: var(--gap); min-height: 0; }
 .tiles[data-count="1"] { grid-template-columns: 1fr; }
@@ -127,7 +133,7 @@ button { cursor: pointer; touch-action: manipulation; }
   .toast { right: auto; width: calc(47% - var(--gap)); min-height: 96px; }
 }
 
-.meta a, .meta button { white-space: nowrap; }
+.meta a, .meta button { display: inline-flex; align-items: center; line-height: 1.4; white-space: nowrap; }
 @media (max-width: 400px) and (orientation: portrait) {
   .now { gap: 10px; }
   .now img { width: 76px; height: 76px; }

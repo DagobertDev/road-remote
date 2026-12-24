@@ -77,17 +77,23 @@
   </section>
 
   <section class="controls" aria-label="Playback">
+    <div id="progress" class="progress" hidden>
+      <div id="track" class="track" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100"><div id="bar" class="bar"></div></div>
+      <span id="elapsed"></span><span id="remaining"></span>
+    </div>
+    <button type="button" id="prev" class="key" aria-label="Previous track">
+      <svg viewBox="12 12 76 76" aria-hidden="true"><path d="M16 18 H28 V82 H16 Z M84 18 V82 L32 50 Z"/></svg>
+    </button>
     <button type="button" id="play" class="key play" aria-label="Play">
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        <path id="iconPlay" d="M28 14 L84 50 L28 86 Z"/>
-        <path id="iconPause" d="M24 16 H42 V84 H24 Z M58 16 H76 V84 H58 Z" hidden/>
+        <circle class="disc" cx="50" cy="50" r="49"/>
+        <circle class="ring" cx="50" cy="50" r="45.5"/>
+        <path id="iconPlay" d="M39 29 L72 50 L39 71 Z"/>
+        <path id="iconPause" d="M33 30 H44 V70 H33 Z M56 30 H67 V70 H56 Z" hidden/>
       </svg>
     </button>
-    <button type="button" id="prev" class="key" aria-label="Previous track">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M16 18 H28 V82 H16 Z M84 18 V82 L32 50 Z"/></svg>
-    </button>
     <button type="button" id="next" class="key" aria-label="Next track">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M72 18 H84 V82 H72 Z M16 18 V82 L68 50 Z"/></svg>
+      <svg viewBox="12 12 76 76" aria-hidden="true"><path d="M72 18 H84 V82 H72 Z M16 18 V82 L68 50 Z"/></svg>
     </button>
   </section>
 
