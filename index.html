@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://accounts.spotify.com https://api.spotify.com; img-src 'self' https: data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#00407f">
+<title>Road Remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Setup: only ever used while parked -->
+<main id="setup" class="setup" hidden>
+  <h1>Road Remote</h1>
+  <p class="lead">Set this up once, while parked.</p>
+  <p id="setupError" class="notice" role="alert" hidden></p>
+  <ol>
+    <li>
+      Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify developer dashboard</a>
+      and create an app. Any name works. Tick <b>Web API</b>.
+    </li>
+    <li>
+      Paste this as the <b>Redirect URI</b>, exactly as shown:
+      <span class="copyrow"><code id="redirectUri"></code><button type="button" id="copyUri" class="small">Copy</button></span>
+    </li>
+    <li>
+      <label for="clientId">Copy the app’s <b>Client ID</b> and paste it here:</label>
+      <input id="clientId" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="32 letters and numbers">
+    </li>
+  </ol>
+  <button type="button" id="connect" class="wide primary">Connect Spotify</button>
+</main>
+
+<!-- Playlist picker -->
+<main id="picker" class="setup" hidden>
+  <h1>Pick your playlists</h1>
+  <p class="lead">Choose up to 4. Each gets a big button.</p>
+  <p id="pickerStatus" class="notice" role="status" hidden></p>
+  <div id="playlistList" class="list"></div>
+  <div class="pickerbar">
+    <button type="button" id="savePicks" class="wide primary">Done</button>
+    <button type="button" id="disconnect" class="wide quiet">Disconnect Spotify</button>
+  </div>
+</main>
+
+<!-- The remote -->
+<main id="remote" class="remote" hidden>
+  <section class="now" aria-label="Now playing">
+    <img id="cover" alt="" hidden>
+    <div class="nowtext">
+      <div id="title" class="title">Connecting…</div>
+      <div id="artist" class="artist"></div>
+      <div class="meta">
+        <a id="openSpotify" target="_blank" rel="noopener">Open Spotify</a>
+        <button type="button" id="edit">Edit</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Playback">
+    <button type="button" id="play" class="key play" aria-label="Play">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <path id="iconPlay" d="M28 14 L84 50 L28 86 Z"/>
+        <path id="iconPause" d="M24 16 H42 V84 H24 Z M58 16 H76 V84 H58 Z" hidden/>
+      </svg>
+    </button>
+    <button type="button" id="prev" class="key" aria-label="Previous track">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M16 18 H28 V82 H16 Z M84 18 V82 L32 50 Z"/></svg>
+    </button>
+    <button type="button" id="next" class="key" aria-label="Next track">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M72 18 H84 V82 H72 Z M16 18 V82 L68 50 Z"/></svg>
+    </button>
+  </section>
+
+  <section id="tiles" class="tiles" aria-label="Playlists"></section>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</main>
+
+<noscript>Road Remote needs JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
