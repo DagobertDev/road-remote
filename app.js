@@ -337,6 +337,14 @@ let searchTimer = 0;
 let searchCount = 0;   // only the newest search may draw results
 let searchOffset = 0;
 
+// Loads the next page when the end of the list is almost on screen
+const listEnd = new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) {
+    listEnd.disconnect();
+    runSearch(searchOffset);
+  }
+}, { rootMargin: '0px 0px 100px 0px' });
+
 function openSearch() {
   history.pushState({ search: true }, '');   // so Android's back button closes search
   show('search');
@@ -350,24 +358,35 @@ async function runSearch(offset) {
   const mine = ++searchCount;
   const query = $('query').value.trim();
   const status = $('searchStatus');
-  $('moreResults').hidden = true;
-  if (offset === 0) $('results').replaceChildren();
+  listEnd.disconnect();
+  $('retryMore').hidden = true;
+  if (offset === 0) {
+    $('moreResults').hidden = true;
+    $('results').replaceChildren();
+  }
   if (query.length < 2) {
     status.textContent = 'Tap a result to play it. Type only while parked.';
     return;
   }
-  status.textContent = 'Searching…';
+  if (offset === 0) status.textContent = 'Searching…';
   try {
     const { tracks } = await api('GET', '/search?' + new URLSearchParams({ q: query, type: 'track', limit: SEARCH_PAGE, offset }));
     if (mine !== searchCount) return;
     const found = tracks.items.filter((t) => t && t.is_playable !== false);
     $('results').append(...found.map(resultRow));
     searchOffset = offset + SEARCH_PAGE;
-    $('moreResults').hidden = !tracks.next || searchOffset + SEARCH_PAGE > 1000;
+    const more = Boolean(tracks.next) && searchOffset + SEARCH_PAGE <= 1000;
+    $('moreResults').hidden = !more;
+    if (more) listEnd.observe($('moreResults'));
     status.textContent = $('results').children.length ? '' : 'No songs found. Check the spelling or try the artist.';
   } catch (err) {
     if (mine !== searchCount) return;
     if (err instanceof SignedOut) return showError(err);
+    if (offset > 0) {
+      $('moreResults').hidden = true;
+      $('retryMore').hidden = false;
+      return;
+    }
     status.textContent = !navigator.onLine ? 'No signal. Try again when you’re back online.'
       : err.status === 429 ? 'Too many searches. Wait a moment, then try again.'
       : 'Search didn’t work. Press search on the keyboard to try again.';
@@ -401,6 +420,7 @@ function resultRow(track) {
 function closeSearch() {
   if ($('search').hidden) return;
   clearTimeout(searchTimer);
+  listEnd.disconnect();
   searchCount++;
   $('query').blur();
   show('remote');
@@ -498,7 +518,10 @@ $('prev').addEventListener('click', () => press($('prev'), null, 'POST', '/me/pl
 $('edit').addEventListener('click', openPicker);
 $('openSearch').addEventListener('click', openSearch);
 $('closeSearch').addEventListener('click', closeSearch);
-$('moreResults').addEventListener('click', () => runSearch(searchOffset));
+$('retryMore').addEventListener('click', () => {
+  $('moreResults').hidden = false;
+  runSearch(searchOffset);
+});
 $('query').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => runSearch(0), 450);
