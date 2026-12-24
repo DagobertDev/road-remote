@@ -127,6 +127,41 @@ button { cursor: pointer; touch-action: manipulation; }
   .toast { right: auto; width: calc(47% - var(--gap)); min-height: 96px; }
 }
 
+.meta a, .meta button { white-space: nowrap; }
+@media (max-width: 400px) and (orientation: portrait) {
+  .now { gap: 10px; }
+  .now img { width: 76px; height: 76px; }
+  .find { width: 68px; }
+}
+
+/* ---------- Search ---------- */
+.find { flex: none; align-self: center; width: 76px; height: 88px; padding: 18px; }
+.search { max-width: 720px; margin: 0 auto; padding: 0 var(--gap) max(24px, env(safe-area-inset-bottom)); }
+.searchbar {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; background: var(--ground);
+  padding: max(var(--gap), env(safe-area-inset-top)) 0 var(--gap);
+}
+.searchbar input {
+  flex: 1; min-width: 0; height: 64px; padding: 0 16px; font-size: 22px;
+  border-radius: 12px; border: 3px solid var(--line); background: rgb(0 0 0 / .3);
+}
+.searchbar .small { min-height: 64px; border-radius: 12px; font-weight: 700; }
+.searchstatus { margin: 8px 4px; color: var(--soft); }
+.searchstatus:empty { display: none; }
+.result {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 88px; margin-bottom: 10px; padding: 10px 14px;
+  border: 0; border-radius: 12px; background: var(--sign); text-align: left;
+}
+.result:active { background: var(--sign-down); }
+.result img { width: 64px; height: 64px; object-fit: contain; border-radius: 4px; flex: none; }
+.result > span { flex: 1; min-width: 0; }
+.result b {
+  font: 700 22px/1.15 "Roboto Condensed", sans-serif-condensed, "Arial Narrow", Roboto, sans-serif;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.result small { display: block; font-size: 16px; color: var(--soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.more { background: transparent; border: 2px solid var(--line); }
+
 /* ---------- Setup and picker ---------- */
 .setup { max-width: 560px; margin: 0 auto; padding: 28px 20px 32px; }
 .setup h1 { font: 700 34px/1.1 "Roboto Condensed", sans-serif-condensed, Roboto, sans-serif; margin: 0 0 6px; }

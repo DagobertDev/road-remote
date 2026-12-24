@@ -6,6 +6,7 @@ const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-rea
 const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
 const MAX_TILES = 4;
 const POLL_MS = 5000;
+const SEARCH_PAGE = 10; // the most Spotify returns per request
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -296,6 +297,82 @@ function coverImage(url) {
   return img;
 }
 
+/* ---------- Song search ---------- */
+
+let searchTimer = 0;
+let searchCount = 0;   // only the newest search may draw results
+let searchOffset = 0;
+
+function openSearch() {
+  history.pushState({ search: true }, '');   // so Android's back button closes search
+  show('search');
+  $('query').value = '';
+  runSearch(0);
+  $('query').focus();
+}
+
+async function runSearch(offset) {
+  clearTimeout(searchTimer);
+  const mine = ++searchCount;
+  const query = $('query').value.trim();
+  const status = $('searchStatus');
+  $('moreResults').hidden = true;
+  if (offset === 0) $('results').replaceChildren();
+  if (query.length < 2) {
+    status.textContent = 'Tap a result to play it. Type only while parked.';
+    return;
+  }
+  status.textContent = 'Searching…';
+  try {
+    const { tracks } = await api('GET', '/search?' + new URLSearchParams({ q: query, type: 'track', limit: SEARCH_PAGE, offset }));
+    if (mine !== searchCount) return;
+    const found = tracks.items.filter((t) => t && t.is_playable !== false);
+    $('results').append(...found.map(resultRow));
+    searchOffset = offset + SEARCH_PAGE;
+    $('moreResults').hidden = !tracks.next || searchOffset + SEARCH_PAGE > 1000;
+    status.textContent = $('results').children.length ? '' : 'No songs found. Check the spelling or try the artist.';
+  } catch (err) {
+    if (mine !== searchCount) return;
+    if (err instanceof SignedOut) return showError(err);
+    status.textContent = !navigator.onLine ? 'No signal. Try again when you’re back online.'
+      : err.status === 429 ? 'Too many searches. Wait a moment, then try again.'
+      : 'Search didn’t work. Press search on the keyboard to try again.';
+  }
+}
+
+function resultRow(track) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'result';
+  const images = (track.album && track.album.images) || [];
+  if (images.length) row.append(coverImage((images[1] || images[0]).url));
+  const text = document.createElement('span');
+  const name = document.createElement('b');
+  name.textContent = track.name;
+  const by = document.createElement('small');
+  by.textContent = (track.explicit ? 'Explicit · ' : '') + track.artists.map((a) => a.name).join(', ');
+  text.append(name, by);
+  row.append(text);
+  // Start inside the album, so music carries on after the song
+  const body = track.album && track.album.uri
+    ? { context_uri: track.album.uri, offset: { uri: track.uri } }
+    : { uris: [track.uri] };
+  row.addEventListener('click', () => {
+    closeSearch();
+    press(row, true, 'PUT', '/me/player/play', body);
+  });
+  return row;
+}
+
+function closeSearch() {
+  if ($('search').hidden) return;
+  clearTimeout(searchTimer);
+  searchCount++;
+  $('query').blur();
+  show('remote');
+  if (history.state && history.state.search) history.back();
+}
+
 /* ---------- Playlist picker ---------- */
 
 async function openPicker() {
@@ -361,7 +438,7 @@ async function keepAwake() {
 }
 
 function show(screen, message) {
-  for (const id of ['setup', 'picker', 'remote']) $(id).hidden = id !== screen;
+  for (const id of ['setup', 'picker', 'search', 'remote']) $(id).hidden = id !== screen;
   clearTimeout(pollTimer);
   if (screen === 'setup') {
     $('redirectUri').textContent = REDIRECT_URI;
@@ -385,6 +462,19 @@ $('play').addEventListener('click', () =>
 $('next').addEventListener('click', () => press($('next'), null, 'POST', '/me/player/next'));
 $('prev').addEventListener('click', () => press($('prev'), null, 'POST', '/me/player/previous'));
 $('edit').addEventListener('click', openPicker);
+$('openSearch').addEventListener('click', openSearch);
+$('closeSearch').addEventListener('click', closeSearch);
+$('moreResults').addEventListener('click', () => runSearch(searchOffset));
+$('query').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => runSearch(0), 450);
+});
+$('query').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  $('query').blur();   // hide the keyboard so results are visible
+  runSearch(0);
+});
+addEventListener('popstate', closeSearch);
 $('savePicks').addEventListener('click', savePicks);
 $('playlistList').addEventListener('change', limitPicks);
 $('disconnect').addEventListener('click', () => {

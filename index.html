@@ -48,6 +48,17 @@
   </div>
 </main>
 
+<!-- Song search -->
+<main id="search" class="search" hidden>
+  <div class="searchbar">
+    <input id="query" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="250" placeholder="Song or artist" aria-label="Song or artist">
+    <button type="button" id="closeSearch" class="small">Close</button>
+  </div>
+  <p id="searchStatus" class="searchstatus" role="status"></p>
+  <div id="results"></div>
+  <button type="button" id="moreResults" class="wide more" hidden>More results</button>
+</main>
+
 <!-- The remote -->
 <main id="remote" class="remote" hidden>
   <section class="now" aria-label="Now playing">
@@ -60,6 +71,9 @@
         <button type="button" id="edit">Edit</button>
       </div>
     </div>
+    <button type="button" id="openSearch" class="key find" aria-label="Search for a song">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M42 12 a30 30 0 1 0 0 60 a30 30 0 1 0 0 -60 Z M64 64 L88 88" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></svg>
+    </button>
   </section>
 
   <section class="controls" aria-label="Playback">

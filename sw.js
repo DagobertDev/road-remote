@@ -1,9 +1,9 @@
 // Keeps the page itself available when signal is poor. Spotify calls are never cached.
-const CACHE = 'road-remote-v1';
+const CACHE = 'road-remote-v2';
 const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cached = await caches.match(request, { ignoreSearch: true });
     try {
-      const fresh = await fetch(request, cached ? { signal: AbortSignal.timeout(3000) } : undefined);
+      const fresh = await fetch(request, { cache: 'no-cache', ...(cached && { signal: AbortSignal.timeout(3000) }) });
       // Never store the sign-in return address, which has a one-time code in it
       if (fresh.ok && !new URL(request.url).search) (await caches.open(CACHE)).put(request, fresh.clone());
       return fresh;

@@ -12,8 +12,9 @@ Big playback buttons for Spotify, meant for a phone in a car mount. It is a stat
 
 ## Good to know
 
+- Search plays the song you tap, then carries on with the rest of its album.
 - Every tap needs mobile data.
 - If nothing is active, it looks for Spotify on your phone. If it can't find it, open Spotify once.
 - The Client ID, sign-in and chosen playlists are stored only in your browser. Never put a Client Secret in this repository; the app doesn't use one.
 - Spotify ends the sign-in after about six months. Tap **Connect Spotify** again when asked.
-- Set it up and edit playlists while parked.
+- Set it up, edit playlists and type searches while parked.
