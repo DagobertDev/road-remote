@@ -336,7 +336,6 @@ function coverImage(url) {
 let searchTimer = 0;
 let searchCount = 0;   // only the newest search may draw results
 let searchOffset = 0;
-let searchKind = 'track';
 let emptyPages = 0;    // stop after a few pages with nothing new
 const shown = new Set();
 
@@ -352,25 +351,18 @@ function openSearch() {
   history.pushState({ search: true }, '');   // so Android's back button closes search
   show('search');
   $('query').value = '';
-  setKind(store.get('kind') === 'playlist' ? 'playlist' : 'track');
   runSearch(0);
-  // On Playlists, keep the keyboard closed so your own list is visible
-  if (searchKind === 'track') $('query').focus();
+  $('query').focus();
 }
 
 const plain = (text) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
-function setKind(kind) {
-  searchKind = kind;
-  store.set('kind', kind);
-  $('kindTrack').setAttribute('aria-pressed', kind === 'track');
-  $('kindPlaylist').setAttribute('aria-pressed', kind === 'playlist');
-}
+const PLURAL = { track: 'tracks', artist: 'artists', album: 'albums', playlist: 'playlists' };
+const MAX_RECENT = 8;
 
 async function runSearch(offset) {
   clearTimeout(searchTimer);
   const mine = ++searchCount;
-  const kind = searchKind;
   const query = $('query').value.trim();
   const status = $('searchStatus');
   listEnd.disconnect();
@@ -382,31 +374,23 @@ async function runSearch(offset) {
     $('results').replaceChildren();
   }
   try {
-    if (kind === 'playlist' && offset === 0) {
-      status.textContent = 'Loading your playlists…';
-      const own = await myPlaylists();
-      if (mine !== searchCount) return;
-      const words = plain(query).split(/\s+/);
-      addResults(own.filter((p) => words.every((w) => plain(p.name || '').includes(w))), playlistRow);
-    }
-    if (query.length < 2) {
-      status.textContent = kind === 'track' ? 'Tap a result to play it. Type only while parked.'
-        : shown.size ? 'Your playlists. Type to search all of Spotify.' : 'Type to search for playlists.';
-      return;
-    }
+    if (query.length < 2) return await showSuggestions(mine);
     if (offset === 0) status.textContent = 'Searching…';
-    const result = await api('GET', '/search?' + new URLSearchParams({ q: query, type: kind, limit: SEARCH_PAGE, offset }));
+    const params = { q: query, type: Object.keys(PLURAL).join(','), limit: SEARCH_PAGE, offset };
+    if (offset === 0) params.best_match = true;
+    const [found, own] = await Promise.all([
+      api('GET', '/search?' + new URLSearchParams(params)),
+      offset === 0 ? myPlaylists().catch(() => []) : [],   // search still works without them
+    ]);
     if (mine !== searchCount) return;
-    const page = kind === 'track' ? result.tracks : result.playlists;
-    const added = kind === 'track'
-      ? addResults(page.items.filter((t) => t && t.is_playable !== false), trackRow)
-      : addResults(page.items.filter(Boolean), playlistRow);   // Spotify sends null for playlists it withholds
+    const pages = Object.values(PLURAL).map((key) => found[key]).filter(Boolean);
+    const added = addResults(ranked(query, found, own));
     emptyPages = added ? 0 : emptyPages + 1;
     searchOffset = offset + SEARCH_PAGE;
-    const more = Boolean(page.next) && searchOffset + SEARCH_PAGE <= 1000 && emptyPages < 3;
+    const more = pages.some((p) => p.next) && searchOffset + SEARCH_PAGE <= 1000 && emptyPages < 3;
     $('moreResults').hidden = !more;
     if (more) listEnd.observe($('moreResults'));
-    status.textContent = shown.size || more ? '' : `No ${kind === 'track' ? 'songs' : 'playlists'} found. Check the spelling.`;
+    status.textContent = shown.size || more ? '' : 'Nothing found. Check the spelling.';
   } catch (err) {
     if (mine !== searchCount) return;
     if (err instanceof SignedOut) return showError(err);
@@ -421,42 +405,89 @@ async function runSearch(offset) {
   }
 }
 
-/* Adds rows for items not listed yet and returns how many were new. */
-function addResults(items, makeRow) {
-  const fresh = items.filter((item) => !shown.has(item.uri) && shown.add(item.uri));
-  $('results').append(...fresh.map(makeRow));
+/* Before anything is typed: what you picked last time, then your playlists. */
+async function showSuggestions(mine) {
+  const section = (title, results) => {
+    const fresh = results.filter((entry) => !shown.has(entry.uri));
+    if (!fresh.length) return;
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    $('results').append(heading);
+    addResults(fresh);
+  };
+  $('searchStatus').textContent = 'Type only while parked.';
+  section('Recent searches', store.get('recent') || []);
+  const own = await myPlaylists().catch((err) => { if (err instanceof SignedOut) throw err; return []; });
+  if (mine === searchCount) section('Your playlists', own.map(describe));
+}
+
+/* One mixed list. Spotify ranks within each type, so merge the types here:
+   close name matches first, then songs, with artists, albums and playlists in between. */
+function ranked(query, found, own) {
+  const wanted = plain(query);
+  const words = wanted.split(/\s+/);
+  const closeness = (name) => (name === wanted ? 8 : name.startsWith(wanted) ? 2 : 0);
+  const spread = { track: [0, 1], artist: [1, 4], album: [3, 3], playlist: [4, 3] };   // first place, then gap
+  const merged = Object.entries(PLURAL).flatMap(([type, key]) =>
+    ((found[key] && found[key].items) || [])
+      .filter((item) => item && item.is_playable !== false)   // null means Spotify withholds it
+      .map((item, i) => ({ item, place: spread[type][0] + i * spread[type][1] - closeness(plain(item.name || '')) })));
+  merged.sort((a, b) => a.place - b.place);
+
+  const mineMatching = own.filter((p) => words.every((w) => plain(p.name || '').includes(w)));
+  const exact = mineMatching.filter((p) => plain(p.name) === wanted);
+  const partial = mineMatching.filter((p) => !exact.includes(p));
+  const best = ((found.best_match && found.best_match.items) || []).filter((item) => item && PLURAL[item.type]);
+  return [...exact, ...best, ...partial.slice(0, 3), ...merged.map((m) => m.item), ...partial.slice(3)].map(describe);
+}
+
+/* Turns any Spotify item into what a row needs. */
+function describe(item) {
+  const by = (item.artists || []).map((a) => a.name).join(', ');
+  const album = item.album || {};
+  const owner = item.owner && item.owner.display_name;
+  const images = item.images || album.images || [];
+  const result = {
+    uri: item.uri,
+    title: item.name || 'Untitled',
+    detail: '',
+    image: images.length ? (images[1] || images[0]).url : null,
+    body: { context_uri: item.uri },
+  };
+  if (item.type === 'track') {
+    result.detail = `${item.explicit ? 'Explicit · ' : ''}Song · ${by}`;
+    // Start inside the album, so music carries on after the song
+    result.body = album.uri ? { context_uri: album.uri, offset: { uri: item.uri } } : { uris: [item.uri] };
+  } else if (item.type === 'artist') result.detail = 'Artist';
+  else if (item.type === 'album') result.detail = `Album · ${by}`;
+  else result.detail = owner ? `Playlist · ${owner}` : 'Playlist';
+  return result;
+}
+
+/* Adds rows for results not listed yet and returns how many were new. */
+function addResults(results) {
+  const fresh = results.filter((entry) => !shown.has(entry.uri) && shown.add(entry.uri));
+  $('results').append(...fresh.map(resultRow));
   return fresh.length;
 }
 
-function trackRow(track) {
-  const album = track.album || {};
-  return resultRow(track.name,
-    (track.explicit ? 'Explicit · ' : '') + track.artists.map((a) => a.name).join(', '),
-    album.images,
-    // Start inside the album, so music carries on after the song
-    album.uri ? { context_uri: album.uri, offset: { uri: track.uri } } : { uris: [track.uri] });
-}
-
-function playlistRow(playlist) {
-  const owner = playlist.owner && playlist.owner.display_name;
-  return resultRow(playlist.name || 'Untitled playlist', owner ? `By ${owner}` : 'Playlist', playlist.images, { context_uri: playlist.uri });
-}
-
-function resultRow(title, subtitle, images, body) {
+function resultRow(result) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'result';
-  if (images && images.length) row.append(coverImage((images[1] || images[0]).url));
+  if (result.image) row.append(coverImage(result.image));
   const text = document.createElement('span');
   const name = document.createElement('b');
-  name.textContent = title;
+  name.textContent = result.title;
   const detail = document.createElement('small');
-  detail.textContent = subtitle;
+  detail.textContent = result.detail;
   text.append(name, detail);
   row.append(text);
   row.addEventListener('click', () => {
+    const older = (store.get('recent') || []).filter((entry) => entry.uri !== result.uri);
+    store.set('recent', [result, ...older].slice(0, MAX_RECENT));
     closeSearch();
-    press(row, true, 'PUT', '/me/player/play', body);
+    press(row, true, 'PUT', '/me/player/play', result.body);
   });
   return row;
 }
@@ -574,9 +605,6 @@ $('retryMore').addEventListener('click', () => {
   $('moreResults').hidden = false;
   runSearch(searchOffset);
 });
-for (const [id, kind] of [['kindTrack', 'track'], ['kindPlaylist', 'playlist']]) {
-  $(id).addEventListener('click', () => { setKind(kind); scrollTo(0, 0); runSearch(0); });
-}
 $('query').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => runSearch(0), 450);
@@ -590,7 +618,7 @@ addEventListener('popstate', closeSearch);
 $('savePicks').addEventListener('click', savePicks);
 $('playlistList').addEventListener('change', limitPicks);
 $('disconnect').addEventListener('click', () => {
-  ['token', 'tiles', 'phone', 'login', 'kind'].forEach((key) => store.del(key));
+  ['token', 'tiles', 'phone', 'login', 'recent'].forEach((key) => store.del(key));
   playlistCache = null;
   show('setup');
 });
@@ -609,6 +637,7 @@ addEventListener('online', () => schedule(0));
 setInterval(drawProgress, 500);
 
 (async function start() {
+  store.del('kind');   // left over from an earlier version
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('openSpotify').href = spotifyLink();
   const error = await finishSignIn();

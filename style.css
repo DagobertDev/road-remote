@@ -144,20 +144,18 @@ button { cursor: pointer; touch-action: manipulation; }
 .find { flex: none; align-self: center; width: 76px; height: 88px; padding: 18px; }
 .search { max-width: 720px; margin: 0 auto; padding: 0 var(--gap) max(24px, env(safe-area-inset-bottom)); }
 .searchbar {
-  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px; background: var(--ground);
+  position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; background: var(--ground);
   padding: max(var(--gap), env(safe-area-inset-top)) 0 var(--gap);
 }
 .searchbar input {
-  flex: 1; min-width: 0; height: 64px; padding: 0 16px; font-size: 22px;
+  flex: 1; min-width: 0; height: 64px; padding: 0 14px; font-size: 20px;
   border-radius: 12px; border: 3px solid var(--line); background: rgb(0 0 0 / .3);
 }
 .searchbar .small { min-height: 64px; border-radius: 12px; font-weight: 700; }
-/* Same corner radius and border as the search box, so they read as one unit */
-.kinds { flex: 0 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.kinds button { min-height: 56px; border-radius: 12px; border: 3px solid var(--line); background: transparent; font-size: 20px; font-weight: 700; }
-.kinds button[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
 .searchstatus { margin: 8px 4px; color: var(--soft); }
 .searchstatus:empty { display: none; }
+#results h2 { margin: 18px 4px 10px; font: 700 20px/1.2 "Roboto Condensed", sans-serif-condensed, Roboto, sans-serif; }
+#results h2:first-child { margin-top: 4px; }
 .result {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 88px; margin-bottom: 10px; padding: 10px 14px;
   border: 0; border-radius: 12px; background: var(--sign); text-align: left;
