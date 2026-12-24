@@ -1,5 +1,5 @@
 // Keeps the page itself available when signal is poor. Spotify calls are never cached.
-const CACHE = 'road-remote-v4';
+const CACHE = 'road-remote-v5';
 const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {

@@ -12,7 +12,7 @@ Big playback buttons for Spotify, meant for a phone in a car mount. It is a stat
 
 ## Good to know
 
-- Search plays the song you tap, then carries on with the rest of its album.
+- Tap a song in search to play it, followed by the rest of its album. The Playlists tab lists your own playlists first, then public ones. Playlists made by Spotify may be missing, because Spotify limits them for apps like this.
 - Every tap needs mobile data.
 - If nothing is active, it looks for Spotify on your phone. If it can't find it, open Spotify once.
 - The Client ID, sign-in and chosen playlists are stored only in your browser. Never put a Client Secret in this repository; the app doesn't use one.

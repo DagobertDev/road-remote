@@ -331,11 +331,14 @@ function coverImage(url) {
   return img;
 }
 
-/* ---------- Song search ---------- */
+/* ---------- Search ---------- */
 
 let searchTimer = 0;
 let searchCount = 0;   // only the newest search may draw results
 let searchOffset = 0;
+let searchKind = 'track';
+let emptyPages = 0;    // stop after a few pages with nothing new
+const shown = new Set();
 
 // Loads the next page when the end of the list is almost on screen
 const listEnd = new IntersectionObserver((entries) => {
@@ -349,36 +352,61 @@ function openSearch() {
   history.pushState({ search: true }, '');   // so Android's back button closes search
   show('search');
   $('query').value = '';
+  setKind(store.get('kind') === 'playlist' ? 'playlist' : 'track');
   runSearch(0);
-  $('query').focus();
+  // On Playlists, keep the keyboard closed so your own list is visible
+  if (searchKind === 'track') $('query').focus();
+}
+
+const plain = (text) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+function setKind(kind) {
+  searchKind = kind;
+  store.set('kind', kind);
+  $('kindTrack').setAttribute('aria-pressed', kind === 'track');
+  $('kindPlaylist').setAttribute('aria-pressed', kind === 'playlist');
 }
 
 async function runSearch(offset) {
   clearTimeout(searchTimer);
   const mine = ++searchCount;
+  const kind = searchKind;
   const query = $('query').value.trim();
   const status = $('searchStatus');
   listEnd.disconnect();
   $('retryMore').hidden = true;
   if (offset === 0) {
+    emptyPages = 0;
+    shown.clear();
     $('moreResults').hidden = true;
     $('results').replaceChildren();
   }
-  if (query.length < 2) {
-    status.textContent = 'Tap a result to play it. Type only while parked.';
-    return;
-  }
-  if (offset === 0) status.textContent = 'Searching…';
   try {
-    const { tracks } = await api('GET', '/search?' + new URLSearchParams({ q: query, type: 'track', limit: SEARCH_PAGE, offset }));
+    if (kind === 'playlist' && offset === 0) {
+      status.textContent = 'Loading your playlists…';
+      const own = await myPlaylists();
+      if (mine !== searchCount) return;
+      const words = plain(query).split(/\s+/);
+      addResults(own.filter((p) => words.every((w) => plain(p.name || '').includes(w))), playlistRow);
+    }
+    if (query.length < 2) {
+      status.textContent = kind === 'track' ? 'Tap a result to play it. Type only while parked.'
+        : shown.size ? 'Your playlists. Type to search all of Spotify.' : 'Type to search for playlists.';
+      return;
+    }
+    if (offset === 0) status.textContent = 'Searching…';
+    const result = await api('GET', '/search?' + new URLSearchParams({ q: query, type: kind, limit: SEARCH_PAGE, offset }));
     if (mine !== searchCount) return;
-    const found = tracks.items.filter((t) => t && t.is_playable !== false);
-    $('results').append(...found.map(resultRow));
+    const page = kind === 'track' ? result.tracks : result.playlists;
+    const added = kind === 'track'
+      ? addResults(page.items.filter((t) => t && t.is_playable !== false), trackRow)
+      : addResults(page.items.filter(Boolean), playlistRow);   // Spotify sends null for playlists it withholds
+    emptyPages = added ? 0 : emptyPages + 1;
     searchOffset = offset + SEARCH_PAGE;
-    const more = Boolean(tracks.next) && searchOffset + SEARCH_PAGE <= 1000;
+    const more = Boolean(page.next) && searchOffset + SEARCH_PAGE <= 1000 && emptyPages < 3;
     $('moreResults').hidden = !more;
     if (more) listEnd.observe($('moreResults'));
-    status.textContent = $('results').children.length ? '' : 'No songs found. Check the spelling or try the artist.';
+    status.textContent = shown.size || more ? '' : `No ${kind === 'track' ? 'songs' : 'playlists'} found. Check the spelling.`;
   } catch (err) {
     if (mine !== searchCount) return;
     if (err instanceof SignedOut) return showError(err);
@@ -393,23 +421,39 @@ async function runSearch(offset) {
   }
 }
 
-function resultRow(track) {
+/* Adds rows for items not listed yet and returns how many were new. */
+function addResults(items, makeRow) {
+  const fresh = items.filter((item) => !shown.has(item.uri) && shown.add(item.uri));
+  $('results').append(...fresh.map(makeRow));
+  return fresh.length;
+}
+
+function trackRow(track) {
+  const album = track.album || {};
+  return resultRow(track.name,
+    (track.explicit ? 'Explicit · ' : '') + track.artists.map((a) => a.name).join(', '),
+    album.images,
+    // Start inside the album, so music carries on after the song
+    album.uri ? { context_uri: album.uri, offset: { uri: track.uri } } : { uris: [track.uri] });
+}
+
+function playlistRow(playlist) {
+  const owner = playlist.owner && playlist.owner.display_name;
+  return resultRow(playlist.name || 'Untitled playlist', owner ? `By ${owner}` : 'Playlist', playlist.images, { context_uri: playlist.uri });
+}
+
+function resultRow(title, subtitle, images, body) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'result';
-  const images = (track.album && track.album.images) || [];
-  if (images.length) row.append(coverImage((images[1] || images[0]).url));
+  if (images && images.length) row.append(coverImage((images[1] || images[0]).url));
   const text = document.createElement('span');
   const name = document.createElement('b');
-  name.textContent = track.name;
-  const by = document.createElement('small');
-  by.textContent = (track.explicit ? 'Explicit · ' : '') + track.artists.map((a) => a.name).join(', ');
-  text.append(name, by);
+  name.textContent = title;
+  const detail = document.createElement('small');
+  detail.textContent = subtitle;
+  text.append(name, detail);
   row.append(text);
-  // Start inside the album, so music carries on after the song
-  const body = track.album && track.album.uri
-    ? { context_uri: track.album.uri, offset: { uri: track.uri } }
-    : { uris: [track.uri] };
   row.addEventListener('click', () => {
     closeSearch();
     press(row, true, 'PUT', '/me/player/play', body);
@@ -429,6 +473,19 @@ function closeSearch() {
 
 /* ---------- Playlist picker ---------- */
 
+async function fetchPlaylists() {
+  const playlists = [];
+  for (let offset = 0; offset < 500; offset += 50) {
+    const page = await api('GET', `/me/playlists?limit=50&offset=${offset}`);
+    playlists.push(...page.items.filter(Boolean));
+    if (!page.next) break;
+  }
+  return (playlistCache = playlists);
+}
+
+let playlistCache = null;   // Edit always loads a fresh list
+const myPlaylists = async () => playlistCache || fetchPlaylists();
+
 async function openPicker() {
   show('picker');
   const list = $('playlistList');
@@ -437,12 +494,7 @@ async function openPicker() {
   status.hidden = false;
   status.textContent = 'Loading your playlists…';
   try {
-    const playlists = [];
-    for (let offset = 0; offset < 500; offset += 50) {
-      const page = await api('GET', `/me/playlists?limit=50&offset=${offset}`);
-      playlists.push(...page.items.filter(Boolean));
-      if (!page.next) break;
-    }
+    const playlists = await fetchPlaylists();
     const chosen = new Set((store.get('tiles') || []).map((t) => t.uri));
     list.replaceChildren(...playlists.map((p) => {
       const image = p.images && p.images.length ? p.images[p.images.length - 1].url : null;
@@ -522,6 +574,9 @@ $('retryMore').addEventListener('click', () => {
   $('moreResults').hidden = false;
   runSearch(searchOffset);
 });
+for (const [id, kind] of [['kindTrack', 'track'], ['kindPlaylist', 'playlist']]) {
+  $(id).addEventListener('click', () => { setKind(kind); scrollTo(0, 0); runSearch(0); });
+}
 $('query').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => runSearch(0), 450);
@@ -535,7 +590,8 @@ addEventListener('popstate', closeSearch);
 $('savePicks').addEventListener('click', savePicks);
 $('playlistList').addEventListener('change', limitPicks);
 $('disconnect').addEventListener('click', () => {
-  ['token', 'tiles', 'phone', 'login'].forEach(store.del);
+  ['token', 'tiles', 'phone', 'login', 'kind'].forEach((key) => store.del(key));
+  playlistCache = null;
   show('setup');
 });
 $('connect').addEventListener('click', () => {
